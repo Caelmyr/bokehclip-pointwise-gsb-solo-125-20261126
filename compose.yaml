@@ -1,0 +1,16 @@
+name: solo128-bokehclip
+services:
+  desk:
+    build:
+      context: .
+      args:
+        BOKEHCLIP_DEPS_IMAGE: ${BOKEHCLIP_DEPS_IMAGE:-python:3.11-slim}
+    image: ${BOKEHCLIP_IMAGE:-solo128-bokehclip:1.0}
+    network_mode: bridge
+    ports:
+      - "127.0.0.1:${BOKEHCLIP_PORT:-19928}:8000"
+    volumes:
+      - measurements:/var/lib/bokehclip
+    init: true
+volumes:
+  measurements:
