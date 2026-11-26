@@ -18,6 +18,20 @@ def trace_table(result):
     return target.getvalue().encode()
 
 
+def axis_pair_table(rows):
+    target=StringIO()
+    writer=csv.writer(target)
+    writer.writerow(("axis_x","distance_px","y_px","side","x_px","red","green","blue",
+                     "luma","above_background","pair_id"))
+    for index,pair in enumerate(rows):
+        for side in ("left","right"):
+            point=pair[side]
+            writer.writerow((pair.get("axis_x",""),pair["distance"],pair["y"],side,
+                             point["x"],*point["rgb"],f'{point["brightness"]:.3f}',
+                             f'{point["energy"]:.3f}',index))
+    return target.getvalue().encode()
+
+
 def proof(image,card,result):
     height,width=image.shape[:2]
     output=Image.new("RGB",(max(430,width),height+64),"#212b48")
@@ -28,6 +42,10 @@ def proof(image,card,result):
     cx,cy=cfg["center_x"],cfg["center_y"]
     draw.rectangle((x0,y0,x1,y1),outline="#9ed0d9",width=2)
     draw.line((x0,cy,x1,cy),fill="#9ec5d9",width=1)
+    axis=result.get("axis") or {}
+    axis_x=axis.get("selected_axis_x")
+    if axis_x is not None:
+        draw.line((axis_x,y0,axis_x,y1),fill="#f0b68b",width=2)
     reading=result["reading"]
     if reading:
         r=reading["half_radius"]
@@ -37,6 +55,8 @@ def proof(image,card,result):
         detail=f'Half-energy radius {r} px / summed excess {reading["total_energy"]:.2f}'
     else:
         detail="No light above the chosen background"
+    if axis_x is not None and axis.get("bias") is not None:
+        detail += f' | axis X {axis_x} / pairs {axis.get("pair_count",0)} / R-L bias {axis["bias"]:.4f}'
     draw.text((14,height+13),f'Source ({cx}, {cy}) / background {cfg["cutoff"]}',fill="#e4eef0")
     draw.text((14,height+35),detail,fill="#e8b284")
     return png(output)
@@ -46,7 +66,8 @@ def package(card,original,image,result):
     memory=BytesIO()
     with ZipFile(memory,"w",ZIP_DEFLATED) as stream:
         stream.writestr("lamp.png",original)
-        stream.writestr("reading.json",json.dumps({"card":card,"reading":result["reading"],"radial":result["radial"]},
+        stream.writestr("reading.json",json.dumps({"card":card,"reading":result["reading"],
+                                                  "radial":result["radial"],"axis":result.get("axis")},
                                                   ensure_ascii=False,indent=2))
         stream.writestr("bokeh-profile.csv",trace_table(result))
         stream.writestr("bokeh-proof.png",proof(image,card,result))

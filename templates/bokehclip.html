@@ -57,9 +57,18 @@
           <div class="modes" role="group" aria-label="当前图表">
             <button data-chart="profile" aria-pressed="true" type="button">原行亮度</button>
             <button data-chart="coverage" aria-pressed="false" type="button">累计能量</button>
+            <button data-chart="axis" aria-pressed="false" type="button">左右拖光</button>
           </div>
         </div>
-        <canvas id="chart" width="850" height="166" aria-label="原行剖面和累计能量"></canvas>
+        <canvas id="chart" width="850" height="166" aria-label="原行剖面、累计能量和竖轴左右能量"></canvas>
+        <form id="distance-form" class="distance-form">
+          <label>离轴原距离
+            <input id="distance-input" aria-label="离轴原距离 / 离轴距离" name="distance" type="number" min="1" step="1" inputmode="numeric" placeholder="如 12" required>
+          </label>
+          <button type="submit" aria-label="按距离查询两边实值">查询两边实值</button>
+          <span id="distance-summary">采用竖轴后，可按原距离读取同一 Y 的左右实像素。</span>
+        </form>
+        <div id="distance-table" class="distance-table" hidden></div>
       </section>
     </div>
     <aside class="right">
@@ -68,6 +77,12 @@
         <div class="radius"><strong id="radius-value">—</strong><span id="radius-unit"></span></div>
         <p id="selected-level"></p><p id="area-level"></p>
 
+      </section>
+      <section class="panel axis-readout" id="axis-readout" data-testid="axis-readout">
+        <div class="panel-head"><h2>左右拖光偏向</h2><span id="axis-adopted">尚未采用竖轴</span></div>
+        <div class="radius"><strong id="axis-bias" data-testid="axis-bias">—</strong><span id="axis-direction">等待实对</span></div>
+        <p id="axis-energy">右 − 左 / 右 + 左；负差按 0 计入两边超背景能量。</p>
+        <div id="axis-candidates" class="axis-candidates" aria-live="polite"></div>
       </section>
       <form id="calibration" class="panel settings">
         <div class="panel-head"><div><h2>光斑原片范围</h2><span>使用原片像素，X 向右，Y 向下</span></div></div>
@@ -80,11 +95,20 @@
         <fieldset><legend>亮度参照</legend><div class="form-grid">
           <label>背景亮度<input data-setting="cutoff" type="number" step="1" min="0" max="254" required></label>
         </div></fieldset>
+        <fieldset><legend>左右对称竖轴</legend>
+          <label class="wide">备选竖轴原 X（逗号、空格或中文逗号分隔）
+            <input id="axis_xs" name="axis_xs" aria-label="备选竖轴 X / 备选竖轴原 X" data-setting="axis_xs" data-aliases="candidate_axes axis_candidates candidate_xs axes" type="text" inputmode="numeric" placeholder="例如 255, 261, 267, 273, 279">
+          </label>
+          <div class="form-grid">
+            <label>最少对数（合格实对下限）<input id="min_pairs" name="min_pairs" aria-label="最少对数 / 最少实对数" data-setting="min_pairs" data-aliases="minimum_pairs" type="number" step="1" min="1" required></label>
+          </div>
+          <p class="settings-note">只配同原 Y、等原距离的两个框内像素；任一通道为 0 或 255 即排除，轴上 X 不计。达到最少对数后，在靠近现光点与实对更多之间平衡采用。</p>
+        </fieldset>
         <button id="save" class="primary" type="submit">保存并测量</button>
       </form>
       <section class="panel outputs">
         <div class="panel-head"><h2>图像交接</h2></div>
-        <div><a id="proof" download>PNG 校样 ↓</a><a id="csv" download>CSV 读数 ↓</a><a id="zip" download>ZIP 灯点卡 ↓</a></div>
+        <div><a id="proof" download>PNG 校样 ↓</a><a id="csv" download>CSV 读数 ↓</a><a id="axis-csv" download>左右实对 CSV ↓</a><a id="zip" download>ZIP 灯点卡 ↓</a></div>
         <button id="prepare" type="button">将原片送入照片准备 ↗</button>
       </section>
     </aside>

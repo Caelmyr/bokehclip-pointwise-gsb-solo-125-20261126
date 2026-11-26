@@ -65,7 +65,13 @@ def create_app(directory=None):
 
     @api.get("/cards/<key>/measurement")
     def measurement_json(key):
-        card, _, result = measurement(key)
+        card, image, result = measurement(key)
+        distance = request.args.get("distance", request.args.get("d"))
+        if distance is not None:
+            rows = spot.pair_rows_at_distance(image, card["settings"], distance)
+            result["distance_lookup"] = {
+                "distance": int(distance), "pairs": rows, "count": len(rows),
+            }
         return jsonify(revision=card["revision"], **result)
 
     @api.get("/cards/<key>/probe")
@@ -73,12 +79,65 @@ def create_app(directory=None):
         card = cards.read(key, request.args.get("revision"))
         x = integer(request.args.get("x"), "X", 0, card["width"] - 1)
         y = integer(request.args.get("y"), "Y", 0, card["height"] - 1)
-        return jsonify(spot.point(spot.pixels(cards.photo(key)), x, y, card["settings"]))
+        return jsonify(spot.probe(spot.pixels(cards.photo(key)), x, y, card["settings"]))
+
+    def axis_distance_json(key):
+        card = cards.read(key, request.args.get("revision"))
+        image = spot.pixels(cards.photo(key))
+        distance = request.args.get("distance", request.args.get("d"))
+        if distance is None:
+            raise Invalid("请填写离轴原距离")
+        axis_x = request.args.get("axis_x", request.args.get("axis"))
+        if axis_x is not None:
+            axis_x = integer(axis_x, "竖轴 X", 0, card["width"] - 1)
+        rows = spot.pair_rows_at_distance(image, card["settings"], distance, axis_x)
+        y = request.args.get("y")
+        if y is not None:
+            y = integer(y, "Y", 0, card["height"] - 1)
+            rows = [row for row in rows if row["y"] == y]
+        adopted = spot.axis_analysis(image, card["settings"])
+        pair = rows[0] if len(rows) == 1 else None
+        return jsonify(axis_x=axis_x if axis_x is not None else adopted["selected_axis_x"],
+                       distance=integer(distance, "离轴距离", 1, 2000),
+                       y=y if y is not None else None,
+                       count=len(rows), pairs=rows, rows=rows,
+                       pair=pair, left=pair["left"] if pair else None,
+                       right=pair["right"] if pair else None)
+
+    api.add_url_rule("/cards/<key>/axis-distance", "axis_distance", axis_distance_json)
+    api.add_url_rule("/cards/<key>/axis-lookup", "axis_lookup", axis_distance_json,
+                     methods=["GET"])
+    api.add_url_rule("/cards/<key>/distance", "distance_lookup", axis_distance_json,
+                     methods=["GET"])
+    api.add_url_rule("/cards/<key>/pairs-at-distance", "pairs_at_distance",
+                     axis_distance_json, methods=["GET"])
+    api.add_url_rule("/cards/<key>/pair-lookup", "pair_lookup",
+                     axis_distance_json, methods=["GET"])
+
+    @api.get("/cards/<key>/axis")
+    @api.get("/cards/<key>/symmetry")
+    def axis_report(key):
+        card = cards.read(key, request.args.get("revision"))
+        image = spot.pixels(cards.photo(key))
+        result = spot.axis_analysis(image, card["settings"])
+        distance = request.args.get("distance", request.args.get("d"))
+        if distance is not None:
+            rows = spot.pair_rows_at_distance(image, card["settings"], distance)
+            lookup = {"distance": int(distance), "count": len(rows), "pairs": rows, "rows": rows}
+            result["distance_lookup"] = lookup
+            result["lookup"] = lookup
+        return jsonify(result)
 
     @api.get("/cards/<key>/export/profile.csv")
     def profile(key):
         _, _, result = measurement(key)
         return download(exports.trace_table(result), "text/csv", "bokeh-profile.csv")
+
+    @api.get("/cards/<key>/export/axis-pairs.csv")
+    def axis_pairs_csv(key):
+        card, image, _ = measurement(key)
+        rows = spot.all_pair_rows(image, card["settings"])
+        return download(exports.axis_pair_table(rows), "text/csv", "bokeh-axis-pairs.csv")
 
     @api.get("/cards/<key>/export/proof.png")
     def proof(key):
