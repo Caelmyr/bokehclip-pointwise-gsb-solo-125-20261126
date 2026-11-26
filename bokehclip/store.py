@@ -27,6 +27,7 @@ class Cards:
             card = json.loads((self.folder(key) / "card.json").read_text())
             if revision is not None and integer(revision, "工作版本", 1) != card["revision"]:
                 raise Conflict("灯点卡已经改动，请重新打开")
+            card["settings"] = spot.settings(card["settings"], (card["width"], card["height"]))
             return card
 
     @staticmethod
@@ -63,13 +64,38 @@ class Cards:
         size, image, config = spot.practice()
         return self.create("练习 · 双灯点散景", "合成灯点.png", size, image, config, synthetic=True)
 
+    def merged(self, card, incoming):
+        return spot.settings({**card["settings"], **object_value(incoming, "灯点设置")},
+                             (card["width"], card["height"]))
+
+    def working(self, key, value):
+        revision = value.get("revision")
+        card = self.read(key, integer(revision, "工作版本", 1) if revision is not None else None)
+        return card, self.merged(card, value.get("settings", {}))
+
     def update(self, key, value):
         with self.lock:
             card = self.read(key, integer(value.get("revision"), "工作版本", 1))
-            incoming = object_value(value.get("settings", {}), "灯点设置")
-            config = spot.settings({**card["settings"], **incoming}, (card["width"], card["height"]))
+            config = spot.review(spot.pixels(self.photo(key)), self.merged(card, value.get("settings", {})))
             card.update(name=text(value.get("name", card["name"]), "灯点卡名称", 80, False),
                         settings=config, revision=card["revision"] + 1)
+            self.commit(self.folder(key), card)
+            return card
+
+    def candidates(self, key, value):
+        with self.lock:
+            card, config = self.working(key, value)
+            return {"revision": card["revision"], **spot.assess(spot.pixels(self.photo(key)), config)}
+
+    def adopt(self, key, value):
+        with self.lock:
+            card, config = self.working(key, value)
+            result = spot.assess(spot.pixels(self.photo(key)), config)
+            chosen = result["adopted"]
+            if chosen is None:
+                raise Invalid("这些暗处都不合格，无法采用实测背景")
+            config["background"] = {"value": chosen["value"], "x": chosen["x"], "y": chosen["y"]}
+            card.update(settings=config, revision=card["revision"] + 1)
             self.commit(self.folder(key), card)
             return card
 

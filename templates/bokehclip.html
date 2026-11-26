@@ -40,6 +40,7 @@
           <div class="modes" role="group" aria-label="原照取样">
             <button id="probe-mode" data-mode="probe" aria-pressed="true" type="button">点读</button>
             <button id="center-mode" data-mode="center" aria-pressed="false" type="button">取灯点位置</button>
+            <button id="background-mode" data-mode="background" aria-pressed="false" type="button">取暗处</button>
           </div>
         </div>
         <div class="camera"><canvas id="capture" aria-label="灯点原照，可点击取样或输入原片像素坐标"></canvas></div>
@@ -67,7 +68,17 @@
         <div class="panel-head"><h2>半能量半径</h2><span id="measurement-state"></span></div>
         <div class="radius"><strong id="radius-value">—</strong><span id="radius-unit"></span></div>
         <p id="selected-level"></p><p id="area-level"></p>
-
+        <p id="background-level"></p>
+      </section>
+      <section class="panel background">
+        <div class="panel-head"><div><h2>暗处实测背景</h2><span id="background-state">未取暗处，按填入背景亮度</span></div>
+          <button id="background-adopt" type="button" disabled>采用合格候选</button></div>
+        <p class="hint">在灯点框外点取暗处，每处读原点周围 3×3 九点：须全在原片内、全在取样框外，且无 0 或 255 通道；九点最大亮度差不超过上限。合格候选里优先离灯点近、九点亮度更稳的一处，背景取其九点亮度中位数。</p>
+        <ul id="background-list"></ul>
+        <div class="background-actions">
+          <button id="background-clear" type="button">改回填入背景</button>
+          <button id="background-reset" type="button">清空暗处</button>
+        </div>
       </section>
       <form id="calibration" class="panel settings">
         <div class="panel-head"><div><h2>光斑原片范围</h2><span>使用原片像素，X 向右，Y 向下</span></div></div>
@@ -78,7 +89,8 @@
           <label>取样半宽<input data-setting="radius" type="number" step="1" min="1" max="320" required></label>
         </div></fieldset>
         <fieldset><legend>亮度参照</legend><div class="form-grid">
-          <label>背景亮度<input data-setting="cutoff" type="number" step="1" min="0" max="254" required></label>
+          <label>填入背景亮度<input data-setting="cutoff" type="number" step="1" min="0" max="254" required></label>
+          <label>九点亮度差上限<input data-setting="background_tolerance" type="number" step="0.01" min="0" max="255" required></label>
         </div></fieldset>
         <button id="save" class="primary" type="submit">保存并测量</button>
       </form>

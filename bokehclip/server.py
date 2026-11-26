@@ -54,6 +54,14 @@ def create_app(directory=None):
         return jsonify(cards.update(key, object_value(request.get_json(silent=True), "灯点卡设置"))
                        if request.method == "PATCH" else cards.read(key))
 
+    @api.post("/cards/<key>/background")
+    def background_candidates(key):
+        return jsonify(cards.candidates(key, object_value(request.get_json(silent=True), "背景取样")))
+
+    @api.post("/cards/<key>/background/adopt")
+    def background_adopt(key):
+        return jsonify(cards.adopt(key, object_value(request.get_json(silent=True), "背景取样")))
+
     @api.get("/cards/<key>/capture.png")
     def capture(key):
         return send_file(cards.photo(key), mimetype="image/png", conditional=True)

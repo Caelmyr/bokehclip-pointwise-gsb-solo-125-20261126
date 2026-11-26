@@ -12,9 +12,11 @@ from .photo import png
 def trace_table(result):
     target=StringIO()
     writer=csv.writer(target)
-    writer.writerow(("x_px","y_px","red","green","blue","luma","above_background"))
+    writer.writerow(("x_px","y_px","red","green","blue","luma","luma_minus_background","energy"))
+    level=result["background"]["level"]
     for point in result["profile"]:
-        writer.writerow((point["x"],point["y"],*point["rgb"],f'{point["brightness"]:.3f}',f'{point["energy"]:.3f}'))
+        writer.writerow((point["x"],point["y"],*point["rgb"],f'{point["brightness"]:.6f}',
+                         f'{point["brightness"]-level:.6f}',f'{point["energy"]:.6f}'))
     return target.getvalue().encode()
 
 
@@ -24,10 +26,15 @@ def proof(image,card,result):
     output.paste(Image.fromarray(image),(0,0))
     draw=ImageDraw.Draw(output)
     x0,x1,y0,y1=result["bounds"]
+    level=result["background"]
     cfg=card["settings"]
     cx,cy=cfg["center_x"],cfg["center_y"]
     draw.rectangle((x0,y0,x1,y1),outline="#9ed0d9",width=2)
     draw.line((x0,cy,x1,cy),fill="#9ec5d9",width=1)
+    for sample in cfg.get("background_samples",[]):
+        draw.rectangle((sample["x"]-1,sample["y"]-1,sample["x"]+1,sample["y"]+1),outline="#c7b4d8",width=1)
+    if level["measured"]:
+        draw.rectangle((level["x"]-2,level["y"]-2,level["x"]+2,level["y"]+2),outline="#f0d18b",width=2)
     reading=result["reading"]
     if reading:
         r=reading["half_radius"]
@@ -37,7 +44,8 @@ def proof(image,card,result):
         detail=f'Half-energy radius {r} px / summed excess {reading["total_energy"]:.2f}'
     else:
         detail="No light above the chosen background"
-    draw.text((14,height+13),f'Source ({cx}, {cy}) / background {cfg["cutoff"]}',fill="#e4eef0")
+    origin=(f'measured at ({level["x"]}, {level["y"]})' if level["measured"] else "entered")
+    draw.text((14,height+13),f'Source ({cx}, {cy}) / background {level["level"]:.3f} ({origin})',fill="#e4eef0")
     draw.text((14,height+35),detail,fill="#e8b284")
     return png(output)
 
@@ -46,7 +54,8 @@ def package(card,original,image,result):
     memory=BytesIO()
     with ZipFile(memory,"w",ZIP_DEFLATED) as stream:
         stream.writestr("lamp.png",original)
-        stream.writestr("reading.json",json.dumps({"card":card,"reading":result["reading"],"radial":result["radial"]},
+        stream.writestr("reading.json",json.dumps({"card":card,"background":result["background"],
+                                                   "reading":result["reading"],"radial":result["radial"]},
                                                   ensure_ascii=False,indent=2))
         stream.writestr("bokeh-profile.csv",trace_table(result))
         stream.writestr("bokeh-proof.png",proof(image,card,result))
