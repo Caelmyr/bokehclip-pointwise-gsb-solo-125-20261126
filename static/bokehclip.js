@@ -78,6 +78,31 @@ function paintSource() {
     ctx.strokeStyle = "#b9e5db";
     ctx.strokeRect(result.reading.centroid_x-2,result.reading.centroid_y-2,4,4);
   }
+  if (result.bands) {
+    const {y, channels} = result.bands;
+    [["red", "#d86a6a"], ["blue", "#5a86d8"]].forEach(([channel, colour]) => {
+      const band = channels[channel];
+      if (!band) return;
+      ctx.strokeStyle = colour;
+      ctx.lineWidth = 2;
+      ctx.setLineDash([3, 3]);
+      for (const x of [band.left, band.right]) {
+        ctx.beginPath();
+        ctx.moveTo(x - 0.5, y - 9);
+        ctx.lineTo(x - 0.5, y + 9);
+        ctx.stroke();
+      }
+      ctx.setLineDash([]);
+      ctx.beginPath();
+      ctx.moveTo(band.left, y - 9);
+      ctx.lineTo(band.right, y - 9);
+      ctx.stroke();
+    });
+  }
+  if (state.active) {
+    ctx.strokeStyle = "#ffffff";
+    ctx.strokeRect(state.active.x - 3, result.bands.y - 3, 6, 6);
+  }
   if (probe) {
     ctx.strokeStyle = "#e9dfed";
     ctx.strokeRect(probe.x-6,probe.y-6,12,12);
@@ -98,7 +123,8 @@ function paintChart() {
   const xAt = (x) => 48 + (width-82) * (x-lo) / Math.max(1,hi-lo);
   const yAt = (v) => height-25 - (height-45) * v / upper;
   get("chart-title").textContent = radial ? "按半径累计实际能量" : "原行亮度剖面";
-  get("chart-caption").textContent = radial ? "模型背景扣除 · 原像素半径" : "原片 X · 亮度";
+  get("chart-caption").textContent = radial ? "模型背景扣除 · 原像素半径"
+    : "原片 X · 亮度 · 虚线为 R/B 半峰值";
   ctx.fillStyle = "#f7f8fb";
   ctx.fillRect(0,0,width,height);
   ctx.font = "12px monospace";
@@ -121,6 +147,27 @@ function paintChart() {
     else ctx.moveTo(xAt(pos),yAt(value));
   });
   ctx.stroke();
+  if (!radial && result.bands) {
+    const {channels} = result.bands;
+    [["red", "#d86a6a"], ["blue", "#5a86d8"]].forEach(([channel, colour]) => {
+      const band = channels[channel];
+      if (!band) return;
+      ctx.strokeStyle = colour;
+      ctx.lineWidth = 1;
+      ctx.setLineDash([2,2]);
+      ctx.beginPath();
+      ctx.moveTo(xAt(band.left),yAt(band.half));
+      ctx.lineTo(xAt(band.right),yAt(band.half));
+      ctx.stroke();
+      ctx.setLineDash([]);
+      for (const x of [band.left, band.right]) {
+        ctx.beginPath();
+        ctx.moveTo(xAt(x),yAt(band.half)-4);
+        ctx.lineTo(xAt(x),yAt(band.half)+4);
+        ctx.stroke();
+      }
+    });
+  }
   const mark = radial ? 50 : card.settings.cutoff;
   ctx.strokeStyle = "#b07a64";
   ctx.setLineDash([5,4]);
@@ -129,6 +176,17 @@ function paintChart() {
   ctx.lineTo(xAt(hi),yAt(mark));
   ctx.stroke();
   ctx.setLineDash([]);
+  if (state.active) {
+    const point = result.profile.find((item) => item.x === state.active.x);
+    if (point) {
+      ctx.strokeStyle = "#2d3751";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(xAt(point.x),yAt(point.brightness)-5);
+      ctx.lineTo(xAt(point.x),yAt(point.brightness)+5);
+      ctx.stroke();
+    }
+  }
   if (radial && result.reading) {
     ctx.fillStyle = "#b56b44";
     ctx.fillRect(xAt(result.reading.half_radius)-3,yAt(50)-3,6,6);
@@ -141,8 +199,48 @@ function pointLabel(point) {
     " · 亮度 " + point.brightness.toFixed(2) + " · " + local;
 }
 
+function channelLabel(channel) {
+  return channel === "red" ? "R" : "B";
+}
+
+function paintBands() {
+  const {result, probe} = state;
+  if (!result?.bands) return;
+  const bands = result.bands.channels;
+  for (const channel of ["red", "blue"]) {
+    const row = get("band-" + channel);
+    const band = bands[channel];
+    row.setAttribute("aria-disabled", String(!band));
+    row.setAttribute("aria-pressed", String(!!band && state.active?.channel === channel));
+    row.querySelectorAll(".end").forEach((end) => {
+      end.textContent = band ? (end.dataset.side === "left" ? band.left : band.right) : "—";
+    });
+    row.querySelector("em").textContent = band ? band.width + " px" : "留空";
+  }
+  get("bands-caption").textContent = "原行 Y " + result.bands.y + " · 半峰区间像素宽";
+  if (state.active?.channel && bands[state.active.channel] && probe && probe.x === state.active.x) {
+    get("band-reading").textContent = channelLabel(state.active.channel) + " " +
+      state.active.end + " 端 (" + probe.x + ", " + probe.y + ") · RGB " + probe.rgb.join("/") +
+      " · 亮度 " + probe.brightness.toFixed(2);
+  } else {
+    get("band-reading").textContent = "在图上点任一端读取该处原 RGB。";
+  }
+}
+
+function selectBand(channel, x) {
+  const band = state.result?.bands?.channels[channel];
+  if (!band || !state.card) return;
+  const end = x === band.left ? "left" : x === band.right ? "right" : null;
+  if (!end) return;
+  state.active = {channel, x, end};
+  paintBands();
+  paintSource();
+  action(() => probe(x, state.result.bands.y));
+}
+
 function show() {
   const {card, result} = state;
+  if (state.active && !result.bands?.channels[state.active.channel]) state.active = null;
   get("workspace").hidden = false;
   get("empty").hidden = true;
   get("origin").textContent = (card.synthetic ? "合成练习图" : "导入原片") + " · 修订 " + card.revision;
@@ -152,6 +250,7 @@ function show() {
   for (const field of settings) field.value = card.settings[field.dataset.setting];
   get("probe-x").max = card.width - 1;
   get("probe-y").max = card.height - 1;
+  settings.find((field) => field.dataset.setting === "peak_offset").max = card.width - 1;
   get("probe-x").value = state.probe?.x ?? card.settings.center_x;
   get("probe-y").value = state.probe?.y ?? card.settings.center_y;
   get("probe-result").textContent = state.probe ? pointLabel(state.probe) : "选择原片像素";
@@ -171,6 +270,7 @@ function show() {
   }
   paintSource();
   paintChart();
+  paintBands();
 }
 
 async function open(card) {
@@ -178,7 +278,7 @@ async function open(card) {
   const photo = new Image();
   photo.src = "/bokehclip" + base + "/capture.png";
   const [result] = await Promise.all([api(base + "/measurement?revision=" + card.revision), photo.decode()]);
-  Object.assign(state, {card, result, photo, probe: null});
+  Object.assign(state, {card, result, photo, probe: null, active: null});
   get("library").value = card.id;
   show();
 }
@@ -189,6 +289,7 @@ async function probe(x, y) {
   get("probe-y").value = y;
   get("probe-result").textContent = pointLabel(state.probe);
   paintSource();
+  paintBands();
 }
 
 get("practice").addEventListener("click", () => action(async () => {
@@ -226,7 +327,21 @@ get("capture").addEventListener("click", (event) => {
   const x = Math.max(0, Math.min(canvas.width - 1, Math.floor((event.clientX - rect.left) * canvas.width / rect.width)));
   const y = Math.max(0, Math.min(canvas.height - 1, Math.floor((event.clientY - rect.top) * canvas.height / rect.height)));
   action(async () => {
+    state.active = null;
     await probe(x, y);
+    if (state.probe && state.probe.y === state.result.bands.y) {
+      const band = ["red", "blue"].find((name) => {
+        const edge = state.result.bands.channels[name];
+        return edge && (state.probe.x === edge.left || state.probe.x === edge.right);
+      });
+      if (band) {
+        state.active = {channel: band, x: state.probe.x,
+          end: state.probe.x === state.result.bands.channels[band].left ? "left" : "right"};
+        paintBands();
+        paintSource();
+        return;
+      }
+    }
     const field = (name) => settings.find((item) => item.dataset.setting === name);
     if (state.mode === "center") {
       field("center_x").value = x;
@@ -239,6 +354,12 @@ get("probe-form").addEventListener("submit", (event) => {
   event.preventDefault();
   action(() => probe(get("probe-x").value, get("probe-y").value));
 });
+document.querySelectorAll(".band-row .end").forEach((end) => end.addEventListener("click", () => {
+  const channel = end.closest(".band-row").dataset.channel;
+  const band = state.result?.bands?.channels[channel];
+  if (!band) return;
+  selectBand(channel, end.dataset.side === "left" ? band.left : band.right);
+}));
 get("calibration").addEventListener("submit", (event) => {
   event.preventDefault();
   action(async () => {

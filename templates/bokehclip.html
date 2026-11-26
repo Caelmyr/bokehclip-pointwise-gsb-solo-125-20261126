@@ -67,7 +67,12 @@
         <div class="panel-head"><h2>半能量半径</h2><span id="measurement-state"></span></div>
         <div class="radius"><strong id="radius-value">—</strong><span id="radius-unit"></span></div>
         <p id="selected-level"></p><p id="area-level"></p>
-
+        <div class="bands">
+          <div class="panel-head"><h2>原行半峰真宽</h2><span id="bands-caption">原片实像素 · 红 / 蓝</span></div>
+          <div id="band-red" class="band-row" data-channel="red"><b>R</b><span class="end" data-side="left">—</span><span class="end" data-side="right">—</span><em>—</em></div>
+          <div id="band-blue" class="band-row" data-channel="blue"><b>B</b><span class="end" data-side="left">—</span><span class="end" data-side="right">—</span><em>—</em></div>
+          <p id="band-reading">在图上点任一端读取该处原 RGB。</p>
+        </div>
       </section>
       <form id="calibration" class="panel settings">
         <div class="panel-head"><div><h2>光斑原片范围</h2><span>使用原片像素，X 向右，Y 向下</span></div></div>
@@ -77,8 +82,9 @@
           <label>光点 Y<input data-setting="center_y" type="number" step="1" min="0" required></label>
           <label>取样半宽<input data-setting="radius" type="number" step="1" min="1" max="320" required></label>
         </div></fieldset>
-        <fieldset><legend>亮度参照</legend><div class="form-grid">
+        <fieldset><legend>亮度参照与选峰</legend><div class="form-grid">
           <label>背景亮度<input data-setting="cutoff" type="number" step="1" min="0" max="254" required></label>
+          <label class="wide">峰离光点 X 的最大偏移<input data-setting="peak_offset" type="number" step="1" min="0" required></label>
         </div></fieldset>
         <button id="save" class="primary" type="submit">保存并测量</button>
       </form>

@@ -60,11 +60,21 @@ h2 { font-size: 15px; font-weight: 700; }
 .radius strong { font-size: 39px; font-variant-numeric: tabular-nums; color: var(--green); line-height: 1; }
 .radius span { font-size: 12px; color: var(--muted); }
 .readout p { padding: 0 15px 12px; }
+.bands { border-top: 1px solid var(--line); margin-top: 2px; }
+.bands .panel-head { min-height: 40px; padding-bottom: 4px; }
+.band-row { display: flex; gap: 10px; align-items: baseline; padding: 3px 15px; font-size: 12px; cursor: pointer; }
+.band-row b { width: 14px; color: var(--accent); }
+.band-row .end { min-width: 26px; color: var(--muted); font-variant-numeric: tabular-nums; cursor: pointer; }
+.band-row .end:hover { color: var(--accent); text-decoration: underline; }
+.band-row em { margin-left: auto; color: var(--muted); font-style: normal; font-variant-numeric: tabular-nums; }
+.band-row[aria-pressed="true"] { background: #e7eaf6; color: var(--accent); }
+.bands p { padding: 6px 15px 12px; color: var(--muted); font-size: 12px; }
 .settings > label, .settings fieldset, .settings > button, .outputs > div:nth-child(2), .outputs > button { margin: 0 15px 12px; }
 .settings label, dialog label { display: grid; align-content: start; gap: 4px; color: var(--muted); font-size: 12px; }
 .settings input, dialog input { width: 100%; min-width: 0; padding: 5px 7px; min-height: 33px; }
 .settings fieldset { padding: 8px 0 0; border: 0; border-top: 1px solid var(--line); }
 .form-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px; }
+.form-grid .wide { grid-column: span 3; }
 .settings > button { width: calc(100% - 30px); }
 .outputs > div:nth-child(2) { display: flex; flex-wrap: wrap; gap: 8px 13px; font-size: 12px; color: var(--accent); }
 .outputs > button { font-size: 12px; }

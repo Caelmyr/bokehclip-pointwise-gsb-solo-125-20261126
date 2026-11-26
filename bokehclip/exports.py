@@ -20,7 +20,7 @@ def trace_table(result):
 
 def proof(image,card,result):
     height,width=image.shape[:2]
-    output=Image.new("RGB",(max(430,width),height+64),"#212b48")
+    output=Image.new("RGB",(max(430,width),height+80),"#212b48")
     output.paste(Image.fromarray(image),(0,0))
     draw=ImageDraw.Draw(output)
     x0,x1,y0,y1=result["bounds"]
@@ -39,6 +39,10 @@ def proof(image,card,result):
         detail="No light above the chosen background"
     draw.text((14,height+13),f'Source ({cx}, {cy}) / background {cfg["cutoff"]}',fill="#e4eef0")
     draw.text((14,height+35),detail,fill="#e8b284")
+    band_detail=" / ".join(
+        f'{colour} {band["width"]} px [{band["left"]}–{band["right"]}]'
+        for colour,band in result["bands"]["channels"].items() if band) or "R/B half-height widths unavailable"
+    draw.text((14,height+53),band_detail,fill="#bcdce4")
     return png(output)
 
 
@@ -46,8 +50,8 @@ def package(card,original,image,result):
     memory=BytesIO()
     with ZipFile(memory,"w",ZIP_DEFLATED) as stream:
         stream.writestr("lamp.png",original)
-        stream.writestr("reading.json",json.dumps({"card":card,"reading":result["reading"],"radial":result["radial"]},
-                                                  ensure_ascii=False,indent=2))
+        stream.writestr("reading.json",json.dumps({"card":card,"reading":result["reading"],"radial":result["radial"],
+                                                   "bands":result["bands"]},ensure_ascii=False,indent=2))
         stream.writestr("bokeh-profile.csv",trace_table(result))
         stream.writestr("bokeh-proof.png",proof(image,card,result))
     return memory.getvalue()
