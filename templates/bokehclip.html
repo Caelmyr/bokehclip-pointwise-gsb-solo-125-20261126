@@ -82,6 +82,21 @@
         </div></fieldset>
         <button id="save" class="primary" type="submit">保存并测量</button>
       </form>
+      <section class="panel aperture">
+        <div class="panel-head">
+          <div><h2>环形光阑</h2><span>两副同心件 · 原片像素半径 · 至少留住40%实能量</span></div>
+        </div>
+        <ul id="aperture-pieces" class="aperture-pieces"></ul>
+        <p id="aperture-summary" class="aperture-summary">尚未开单</p>
+        <button id="aperture-open" class="primary" type="button">开光阑单</button>
+        <div class="order">
+          <div class="panel-head"><div><h2>首件确认</h2><span id="order-state">没有工单</span></div></div>
+          <p class="order-hint">回件取它卡上现成的整斑实读（中心漏光也计入），与原单签值相差须在签值的5%以内。</p>
+          <label class="order-return">本次回件<select id="order-return"><option value="">没有本次回件</option></select></label>
+          <button id="confirm-first" type="button" disabled>确认首件</button>
+          <p id="confirm-result" class="confirm-result"></p>
+        </div>
+      </section>
       <section class="panel outputs">
         <div class="panel-head"><h2>图像交接</h2></div>
         <div><a id="proof" download>PNG 校样 ↓</a><a id="csv" download>CSV 读数 ↓</a><a id="zip" download>ZIP 灯点卡 ↓</a></div>

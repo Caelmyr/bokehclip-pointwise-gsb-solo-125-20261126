@@ -1,7 +1,8 @@
 "use strict";
 
 const get = (id) => document.getElementById(id);
-const state = {card: null, result: null, photo: null, probe: null, mode: "probe", chart: "profile", busy: false};
+const state = {card: null, result: null, photo: null, probe: null, mode: "probe", chart: "profile", busy: false,
+  order: null, orders: []};
 const settings = [...document.querySelectorAll("[data-setting]")];
 
 async function api(path, options) {
@@ -78,6 +79,20 @@ function paintSource() {
     ctx.strokeStyle = "#b9e5db";
     ctx.strokeRect(result.reading.centroid_x-2,result.reading.centroid_y-2,4,4);
   }
+  const aperture = card.aperture;
+  if (aperture?.adopted) {
+    ctx.strokeStyle = "#9dbb72";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(x,y,aperture.inner_radius,0,Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = "#d9c470";
+    ctx.setLineDash([6,4]);
+    ctx.beginPath();
+    ctx.arc(x,y,aperture.outer_radius,0,Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
   if (probe) {
     ctx.strokeStyle = "#e9dfed";
     ctx.strokeRect(probe.x-6,probe.y-6,12,12);
@@ -135,6 +150,74 @@ function paintChart() {
   }
 }
 
+function meter(value) {
+  return value === null || value === undefined ? "—" : (100 * value).toFixed(1) + "%";
+}
+
+function paintAperture() {
+  const card = state.card;
+  const list = get("aperture-pieces");
+  const aperture = card.aperture;
+  list.replaceChildren();
+  if (aperture) {
+    for (const piece of aperture.candidates) {
+      const row = document.createElement("li");
+      row.className = piece.qualified ? "qualified" : "short";
+      const adopted = piece.piece === aperture.adopted;
+      const mark = adopted ? "采用" : piece.qualified ? "备用" : "不亮";
+      row.textContent = piece.piece + " 挡心 " + piece.inner_radius + " / 外口 " + piece.outer_radius +
+        " · 实能量 " + piece.transmitted_energy.toFixed(2) + " · " + meter(piece.ratio) + " · " + mark;
+      if (piece.piece === aperture.adopted) row.setAttribute("aria-current", "true");
+      list.append(row);
+    }
+    get("aperture-summary").textContent = aperture.adopted
+      ? "采用 " + aperture.adopted + "：挡心 " + aperture.inner_radius + " px、外口 " + aperture.outer_radius +
+        " px，预计透过实能量 " + aperture.transmitted_energy.toFixed(2) + "（" + meter(aperture.ratio) +
+        "）。原实能量 " + aperture.total_energy.toFixed(2) + "，背景 " + aperture.background + "。"
+      : "两副都不够亮：原实能量的40%要求未达到，不开单（A " + meter(aperture.candidates[0]?.ratio) +
+        "、B " + meter(aperture.candidates[1]?.ratio) + "）。";
+  }
+  const order = state.order;
+  const matching = Boolean(aperture?.adopted && order &&
+    order.piece === aperture.adopted && order.inner_radius === aperture.inner_radius &&
+    order.outer_radius === aperture.outer_radius && order.signed_energy === aperture.transmitted_energy);
+  get("aperture-open").disabled = Boolean(aperture?.adopted && matching);
+  get("aperture-open").textContent = matching ? "已开光阑单" :
+    (aperture?.adopted ? "开光阑单（按当前灯点）" : "开光阑单");
+  paintOrder();
+}
+
+function paintOrder() {
+  const order = state.order;
+  get("order-state").textContent = order
+    ? ((order.state === "installed" ? "已装首件" : order.confirmation.label) + " · " + order.piece + " 挡心 " +
+       order.inner_radius + " / 外口 " + order.outer_radius + " px · 修订 " + order.revision)
+    : "没有工单";
+  const note = order ? order.confirmation.note : "";
+  get("confirm-result").textContent = order && order.confirmation.checked_at
+    ? (order.confirmation.label + "：签值 " + order.confirmation.signed_energy.toFixed(2) +
+       "，实读 " + (order.confirmation.actual_energy === null ? "—" : order.confirmation.actual_energy.toFixed(2)) +
+       (order.confirmation.difference === null ? "" : "，相差 " + order.confirmation.difference.toFixed(2) +
+        "（允许 " + order.confirmation.tolerance.toFixed(2) + "）") +
+       (note ? " · " + note : ""))
+    : note;
+  get("confirm-first").disabled = !order;
+  get("order-return").value = order?.confirmation?.return_card || "";
+}
+
+async function loadOrder() {
+  const [listing, {cards}] = await Promise.all([api("/orders"), api("/cards")]);
+  state.orders = listing.orders;
+  state.order = null;
+  const match = state.orders.find((row) => row.card === state.card?.id);
+  if (match) state.order = await api("/orders/" + match.id);
+  const select = get("order-return");
+  select.replaceChildren(new Option("没有本次回件", ""));
+  for (const row of cards) {
+    if (row.id !== state.card?.id) select.append(new Option(row.name, row.id));
+  }
+}
+
 function pointLabel(point) {
   const local = point.energy === null ? "框外" : "超背景 " + point.energy.toFixed(2);
   return "(" + point.x + ", " + point.y + ") · RGB " + point.rgb.join("/") +
@@ -169,6 +252,7 @@ function show() {
   for (const [id, filename] of Object.entries({proof: "proof.png", csv: "profile.csv", zip: "observation.zip"})) {
     get(id).href = "/bokehclip" + route("/export/" + filename) + savedQuery();
   }
+  paintAperture();
   paintSource();
   paintChart();
 }
@@ -180,6 +264,7 @@ async function open(card) {
   const [result] = await Promise.all([api(base + "/measurement?revision=" + card.revision), photo.decode()]);
   Object.assign(state, {card, result, photo, probe: null});
   get("library").value = card.id;
+  await loadOrder();
   show();
 }
 
@@ -253,6 +338,41 @@ get("calibration").addEventListener("submit", (event) => {
     await library();
   });
 });
+get("aperture-open").addEventListener("click", () => action(async () => {
+  const card = await api(route("/aperture"), {
+    method: "POST", headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({revision: state.card.revision}),
+  });
+  if (!card.aperture.adopted) {
+    await open(card);
+    await library();
+    notice("两副光阑都不够亮，未开单：A " + meter(card.aperture.candidates[0].ratio) +
+           "、B " + meter(card.aperture.candidates[1].ratio) + "。");
+    return;
+  }
+  const order = await api("/cards/" + card.id + "/orders?revision=" + card.revision, {method: "POST"});
+  await open(card);
+  await library();
+  notice("已装 " + order.piece + " 首件，签值实能量 " + order.signed_energy.toFixed(2) +
+         "（挡心 " + order.inner_radius + " px、外口 " + order.outer_radius + " px）。");
+}));
+get("order-return").addEventListener("change", () => {
+  if (!state.order) return;
+  if (get("order-return").value !== (state.order.confirmation.return_card || "")) {
+    get("confirm-result").textContent = "已改选回件，请重新点「确认首件」，结论才会记回工单。";
+  } else {
+    paintOrder();
+  }
+});
+get("confirm-first").addEventListener("click", () => action(async () => {
+  const order = await api("/orders/" + state.order.id, {
+    method: "PATCH", headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({revision: state.order.revision, return_card: get("order-return").value}),
+  });
+  state.order = order;
+  await loadOrder();
+  notice("首件结论：" + order.confirmation.label + "。");
+}));
 get("prepare").addEventListener("click", () => action(async () => {
   const {url} = await api(route("/prepare") + savedQuery(), {method: "POST"});
   location.assign(url);

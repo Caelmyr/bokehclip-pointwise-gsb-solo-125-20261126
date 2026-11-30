@@ -10,7 +10,7 @@ from image_lab import create_app as preparation_app
 from image_lab.validation import Invalid, integer, object_value
 
 from . import exports, spot
-from .store import Cards
+from .store import Cards, Orders
 
 
 def download(data, mime, filename):
@@ -21,6 +21,7 @@ def create_app(directory=None):
     root = Path(directory or os.environ.get("BOKEHCLIP_DATA", ".bokehclip-data")).resolve()
     desk = preparation_app(root / "prepare")
     cards = Cards(root / "cards")
+    orders = Orders(root / "orders", cards)
     api = Blueprint("bokehclip", __name__, url_prefix="/bokehclip")
 
     @desk.get("/")
@@ -79,6 +80,23 @@ def create_app(directory=None):
     def profile(key):
         _, _, result = measurement(key)
         return download(exports.trace_table(result), "text/csv", "bokeh-profile.csv")
+
+    @api.post("/cards/<key>/aperture")
+    def open_aperture(key):
+        return jsonify(cards.aperture(key, object_value(request.get_json(silent=True), "开单设置"))), 201
+
+    @api.get("/orders")
+    def order_listing():
+        return jsonify(orders=orders.list())
+
+    @api.post("/cards/<key>/orders")
+    def open_order(key):
+        return jsonify(orders.create(cards.read(key, request.args.get("revision")))), 201
+
+    @api.route("/orders/<key>", methods=["GET", "PATCH"])
+    def order(key):
+        return jsonify(orders.confirm(key, object_value(request.get_json(silent=True), "确认设置"))
+                       if request.method == "PATCH" else orders.read(key))
 
     @api.get("/cards/<key>/export/proof.png")
     def proof(key):
